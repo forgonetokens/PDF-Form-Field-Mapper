@@ -1,0 +1,2038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Form Field Map Tool</title>
+    <meta name="description" content="Visual PDF form field mapping tool for creating coordinate exports">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        
+        .container { display: flex; height: 100vh; }
+        
+        .sidebar {
+            width: 480px;
+            background: #16213e;
+            padding: 16px;
+            overflow-y: auto;
+            border-right: 1px solid #0f3460;
+        }
+        
+        .main {
+            flex: 1;
+            overflow: auto;
+            padding: 20px;
+            background: #1a1a2e;
+        }
+        
+        h1 { 
+            font-size: 1.3rem; 
+            margin-bottom: 8px; 
+            color: #e94560;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        h2 {
+            font-size: 0.9rem;
+            margin: 12px 0 8px;
+            color: #0f3460;
+            background: #e94560;
+            padding: 6px 10px;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .app-description {
+            font-size: 0.75rem;
+            color: #888;
+            margin-bottom: 12px;
+            line-height: 1.4;
+        }
+        .app-description strong { color: #aaa; }
+        
+        .help-toggle {
+            font-size: 0.7rem;
+            color: #e94560;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+        .help-toggle:hover { color: #ff6b6b; }
+        
+        .help-panel {
+            background: #0a0a15;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 12px;
+            font-size: 0.7rem;
+            line-height: 1.5;
+            display: none;
+        }
+        .help-panel.visible { display: block; }
+        .help-panel h4 { color: #e94560; margin: 10px 0 4px; }
+        .help-panel h4:first-child { margin-top: 0; }
+        .help-panel code {
+            background: #0f3460;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-size: 0.65rem;
+        }
+        .help-panel ul { margin-left: 16px; }
+        
+        .btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            margin: 2px;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #e94560; color: white; }
+        .btn-primary:hover { background: #ff6b6b; }
+        .btn-secondary { background: #0f3460; color: white; }
+        .btn-secondary:hover { background: #1a4a7a; }
+        .btn-success { background: #00a86b; color: white; }
+        .btn-danger { background: #c0392b; color: white; }
+        .btn-danger:hover { background: #e74c3c; }
+        .btn-small { padding: 4px 8px; font-size: 0.7rem; }
+        
+        .autosave-indicator {
+            font-size: 0.65rem;
+            color: #00ff88;
+            margin-left: auto;
+        }
+        .autosave-indicator.saving { color: #f39c12; }
+        
+        .upload-area {
+            border: 2px dashed #0f3460;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            margin-bottom: 12px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+        .upload-area:hover { border-color: #e94560; background: rgba(233,69,96,0.1); }
+        .upload-area.loaded { border-color: #00ff88; background: rgba(0,255,136,0.1); }
+        .upload-area input { display: none; }
+        
+        .offset-section {
+            background: #0f3460;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        .offset-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .offset-header strong { font-size: 0.8rem; }
+        .offset-help-btn {
+            font-size: 0.65rem;
+            background: none;
+            border: 1px solid #888;
+            color: #888;
+            padding: 2px 6px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .offset-help-btn:hover { border-color: #e94560; color: #e94560; }
+        
+        .offset-explanation {
+            display: none;
+            background: #0a0a15;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            font-size: 0.7rem;
+            line-height: 1.5;
+            color: #aaa;
+        }
+        .offset-explanation.visible { display: block; }
+        .offset-explanation strong { color: #eee; }
+        
+        .offset-inputs label {
+            display: block;
+            font-size: 0.7rem;
+            margin-bottom: 2px;
+            color: #888;
+        }
+        .offset-inputs .row {
+            display: flex;
+            gap: 10px;
+        }
+        .offset-inputs .row > div { flex: 1; }
+        .offset-inputs input {
+            width: 100%;
+            padding: 6px;
+            border: 1px solid #1a1a2e;
+            border-radius: 4px;
+            background: #0a0a15;
+            color: #eee;
+            font-size: 0.85rem;
+            font-family: monospace;
+        }
+        
+        .page-btns { display: flex; gap: 6px; margin-bottom: 10px; }
+        .page-btn {
+            flex: 1;
+            padding: 8px;
+            border: 2px solid #0f3460;
+            background: transparent;
+            color: #eee;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .page-btn.active { background: #e94560; border-color: #e94560; }
+        
+        .controls-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+            align-items: center;
+            font-size: 0.8rem;
+        }
+        .controls-row input[type="range"] { flex: 1; }
+        
+        .snap-row {
+            display: flex;
+            gap: 10px;
+            font-size: 0.75rem;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+        .snap-row label { display: flex; align-items: center; gap: 4px; }
+        .snap-row input[type="checkbox"] { accent-color: #e94560; }
+        
+        .add-field-section {
+            background: #0f3460;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        .add-field-section input[type="text"],
+        .add-field-section select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #1a1a2e;
+            border-radius: 4px;
+            background: #0a0a15;
+            color: #eee;
+            font-size: 0.85rem;
+            margin-bottom: 8px;
+        }
+        
+        .field-type-selector {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+        .field-type-btn {
+            padding: 6px 10px;
+            border: 2px solid #0f3460;
+            background: #0a0a15;
+            color: #888;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+        }
+        .field-type-btn:hover { border-color: #e94560; color: #eee; }
+        .field-type-btn.active { border-color: #00ff88; background: #00ff88; color: #1a1a2e; }
+        
+        .date-format-selector {
+            display: none;
+            gap: 8px;
+            margin-bottom: 8px;
+            padding: 8px;
+            background: #0a0a15;
+            border-radius: 4px;
+        }
+        .date-format-selector.visible { display: flex; }
+        .date-format-selector label {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+        .date-format-selector input[type="radio"] { accent-color: #00ff88; }
+        
+        .category-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .category-row select { flex: 1; }
+        .category-row .btn { padding: 8px; }
+        
+        .add-field-row {
+            display: flex;
+            gap: 8px;
+        }
+        .add-field-row .btn { flex: 1; }
+        
+        /* Categories */
+        .categories-container {
+            background: #0a0a15;
+            border-radius: 6px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .category {
+            border-bottom: 1px solid #0f3460;
+        }
+        .category:last-child { border-bottom: none; }
+        
+        .category-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            background: #0f3460;
+            cursor: pointer;
+            user-select: none;
+        }
+        .category-header:hover { background: #1a4a7a; }
+        .category-header.drag-over { background: #00a86b; }
+        
+        .category-header .collapse-icon {
+            font-size: 0.8rem;
+            transition: transform 0.2s;
+            width: 16px;
+        }
+        .category-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+        
+        .category-header .category-name {
+            flex: 1;
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: #00ff88;
+        }
+        .category-header .category-count {
+            font-size: 0.7rem;
+            color: #888;
+            background: #0a0a15;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+        .category-header .category-actions {
+            display: flex;
+            gap: 4px;
+        }
+        .category-header .cat-btn {
+            background: none;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 0.8rem;
+            padding: 2px 4px;
+        }
+        .category-header .cat-btn:hover { color: #e94560; }
+        
+        .category-fields {
+            padding: 4px;
+        }
+        .category-fields.collapsed { display: none; }
+        .category-fields.empty {
+            padding: 15px;
+            text-align: center;
+            color: #666;
+            font-size: 0.75rem;
+        }
+        
+        .field-item {
+            background: #16213e;
+            padding: 6px 8px;
+            border-radius: 4px;
+            margin: 3px 0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: grab;
+            border: 1px solid transparent;
+            transition: all 0.15s;
+        }
+        .field-item:hover { border-color: #e94560; }
+        .field-item.selected { border-color: #00ff88; background: #1a4a7a; }
+        .field-item.multi-selected { border-color: #f39c12; background: #4a3a1a; }
+        .field-item.dragging { opacity: 0.5; border: 2px dashed #e94560; }
+        .field-item.drag-over { border-top: 3px solid #00ff88; }
+        
+        .multi-select-bar {
+            background: #f39c12;
+            color: #1a1a2e;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        .multi-select-bar .count { font-weight: bold; }
+        .multi-select-bar select {
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: none;
+            background: #1a1a2e;
+            color: #eee;
+            font-size: 0.75rem;
+        }
+        .multi-select-bar .btn { padding: 4px 10px; font-size: 0.75rem; }
+        .multi-select-bar .clear-btn {
+            margin-left: auto;
+            background: none;
+            border: none;
+            color: #1a1a2e;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+        
+        .field-item .order-num {
+            background: #e94560;
+            color: white;
+            font-size: 0.6rem;
+            font-weight: bold;
+            padding: 2px 5px;
+            border-radius: 3px;
+            min-width: 22px;
+            text-align: center;
+        }
+        .field-item .type-badge {
+            font-size: 0.55rem;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+        .field-item .type-badge.text { background: #3498db; }
+        .field-item .type-badge.checkbox { background: #9b59b6; }
+        .field-item .type-badge.signature { background: #e67e22; }
+        .field-item .type-badge.date { background: #1abc9c; }
+        
+        .field-item .drag-handle { color: #666; cursor: grab; font-size: 0.9rem; }
+        .field-item .field-info { flex: 1; min-width: 0; }
+        .field-item .name {
+            color: #eee;
+            font-size: 0.7rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .field-item .coords {
+            color: #888;
+            font-size: 0.6rem;
+            font-family: monospace;
+        }
+        .field-item .actions { display: flex; gap: 2px; }
+        .field-item .action-btn {
+            background: none;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 0.8rem;
+            padding: 2px;
+        }
+        .field-item .action-btn:hover { color: #e94560; }
+        .field-item .action-btn.edit:hover { color: #00ff88; }
+        
+        .unmapped-pool {
+            background: #0a0a15;
+            border-radius: 6px;
+            padding: 6px;
+            max-height: 100px;
+            overflow-y: auto;
+            margin-bottom: 12px;
+        }
+        .unmapped-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            margin: 2px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            cursor: pointer;
+            background: #e94560;
+            color: white;
+            border: 1px solid transparent;
+        }
+        .unmapped-chip:hover { background: #ff6b6b; }
+        .unmapped-chip.selected { border-color: #00ff88; box-shadow: 0 0 8px rgba(0,255,136,0.6); }
+        .unmapped-chip .chip-type {
+            font-size: 0.55rem;
+            padding: 1px 3px;
+            border-radius: 2px;
+            background: rgba(0,0,0,0.3);
+        }
+        .unmapped-chip .delete-chip {
+            margin-left: 2px;
+            font-size: 0.8rem;
+            opacity: 0.7;
+        }
+        .unmapped-chip .delete-chip:hover { opacity: 1; }
+        
+        .export-section textarea {
+            width: 100%;
+            height: 120px;
+            background: #0a0a15;
+            border: 1px solid #0f3460;
+            border-radius: 6px;
+            color: #00ff88;
+            font-family: monospace;
+            font-size: 0.65rem;
+            padding: 8px;
+            resize: vertical;
+        }
+        
+        .export-tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 8px;
+        }
+        .export-tab {
+            flex: 1;
+            padding: 6px;
+            border: none;
+            background: #0f3460;
+            color: #888;
+            cursor: pointer;
+            font-size: 0.7rem;
+            border-radius: 4px 4px 0 0;
+        }
+        .export-tab.active { background: #0a0a15; color: #00ff88; }
+        
+        .canvas-wrapper {
+            position: relative;
+            display: inline-block;
+            border: 2px solid #0f3460;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+        }
+        
+        #formCanvas { display: block; }
+        
+        #fieldsOverlay, #snapGuides {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+        
+        .field-box {
+            position: absolute;
+            border: 2px solid #3498db;
+            background: rgba(52,152,219,0.15);
+            cursor: move;
+            pointer-events: auto;
+        }
+        .field-box.checkbox { border-color: #9b59b6; background: rgba(155,89,182,0.15); }
+        .field-box.signature { border-color: #e67e22; background: rgba(230,126,34,0.15); }
+        .field-box.date { border-color: #1abc9c; background: rgba(26,188,156,0.15); }
+        .field-box.selected {
+            border-color: #00ff88 !important;
+            background: rgba(0,255,136,0.2) !important;
+            z-index: 100;
+        }
+        .field-box.multi-selected {
+            border-color: #f39c12 !important;
+            background: rgba(243,156,18,0.25) !important;
+            z-index: 99;
+        }
+        .field-box .label {
+            position: absolute;
+            top: -18px;
+            left: 0;
+            font-size: 9px;
+            background: #3498db;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 2px;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        .field-box.checkbox .label { background: #9b59b6; }
+        .field-box.signature .label { background: #e67e22; }
+        .field-box.date .label { background: #1abc9c; }
+        .field-box.selected .label { background: #00ff88; color: #1a1a2e; }
+        
+        .field-box .order-badge {
+            position: absolute;
+            top: -18px;
+            right: 0;
+            font-size: 8px;
+            background: #0f3460;
+            color: #fff;
+            padding: 2px 5px;
+            border-radius: 2px;
+        }
+        
+        .field-box .anchor-point {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: #ff0;
+            border: 1px solid #000;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        
+        .field-box .handle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #3498db;
+            border: 1px solid white;
+            border-radius: 2px;
+            pointer-events: auto;
+        }
+        .field-box.checkbox .handle { background: #9b59b6; }
+        .field-box.signature .handle { background: #e67e22; }
+        .field-box.date .handle { background: #1abc9c; }
+        .field-box.selected .handle { background: #00ff88; }
+        .handle.se { bottom: -5px; right: -5px; cursor: se-resize; }
+        .handle.e { top: 50%; right: -5px; transform: translateY(-50%); cursor: e-resize; }
+        .handle.s { bottom: -5px; left: 50%; transform: translateX(-50%); cursor: s-resize; }
+        
+        .snap-guide {
+            position: absolute;
+            background: #00ff88;
+            pointer-events: none;
+            z-index: 200;
+        }
+        .snap-guide.horizontal { height: 1px; left: 0; right: 0; }
+        .snap-guide.vertical { width: 1px; top: 0; bottom: 0; }
+        
+        .loading {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            color: white;
+        }
+        .loading.hidden { display: none; }
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #0f3460;
+            border-top-color: #e94560;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal.hidden { display: none; }
+        .modal-content {
+            background: #16213e;
+            padding: 20px;
+            border-radius: 8px;
+            width: 320px;
+        }
+        .modal-content h3 { margin-bottom: 15px; color: #e94560; }
+        .modal-content label {
+            display: block;
+            font-size: 0.8rem;
+            color: #888;
+            margin-bottom: 4px;
+        }
+        .modal-content input, .modal-content select {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #0f3460;
+            border-radius: 4px;
+            background: #0a0a15;
+            color: #eee;
+        }
+        .modal-content .btns {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .modal-content .btns .btn { flex: 1; }
+        
+        .file-actions {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading hidden" id="loading">
+        <div class="loading-spinner"></div>
+        <div id="loadingText">Loading...</div>
+    </div>
+    
+    <!-- Edit Field Modal -->
+    <div class="modal hidden" id="editModal">
+        <div class="modal-content">
+            <h3>✏️ Edit Field</h3>
+            <label>Field ID:</label>
+            <input type="text" id="editFieldId">
+            <label>Display Label:</label>
+            <input type="text" id="editFieldLabel">
+            <label>Field Type:</label>
+            <select id="editFieldType">
+                <option value="text">Text Box</option>
+                <option value="checkbox">Checkbox</option>
+                <option value="signature">Signature</option>
+                <option value="date6">Date (6-digit)</option>
+                <option value="date8">Date (8-digit)</option>
+            </select>
+            <label>Category:</label>
+            <select id="editFieldCategory"></select>
+            <div class="btns">
+                <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveFieldEdit()">Save</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Add Category Modal -->
+    <div class="modal hidden" id="categoryModal">
+        <div class="modal-content">
+            <h3>📁 Add Category</h3>
+            <label>Category Name:</label>
+            <input type="text" id="newCategoryName" placeholder="e.g., Member Info">
+            <div class="btns">
+                <button class="btn btn-secondary" onclick="closeCategoryModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="addCategory()">Add</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="container">
+        <div class="sidebar">
+            <h1>
+                📋 Form Field Map Tool
+                <span class="autosave-indicator" id="autosaveIndicator">✓ Saved</span>
+            </h1>
+            
+            <div class="app-description">
+                <strong>Map PDF form fields visually.</strong> Upload a form, create fields (text, checkbox, date, signature), 
+                click to place them, then export coordinates for your PDF filler tool.
+                <span class="help-toggle" onclick="toggleHelp()">Show help ▼</span>
+            </div>
+            
+            <div class="help-panel" id="helpPanel">
+                <h4>Quick Start</h4>
+                <ol>
+                    <li>Upload a PDF or image of your form</li>
+                    <li>Create a field: enter name, pick type, click "Add Field"</li>
+                    <li>Click the field chip, then click on the form to place it</li>
+                    <li>Drag to reposition, use handles to resize</li>
+                    <li>Export coordinates in "PDF Filler" tab</li>
+                </ol>
+                
+                <h4>Field Types</h4>
+                <ul>
+                    <li><strong>Text</strong> — Standard text input. Exports baseline position.</li>
+                    <li><strong>Checkbox</strong> — Small square, exports center point for "X".</li>
+                    <li><strong>Date</strong> — 6 or 8 digits. Exports width for character spacing.</li>
+                    <li><strong>Signature</strong> — Larger area. Exports bounds for scaling.</li>
+                </ul>
+                
+                <h4>Multi-Select</h4>
+                <ul>
+                    <li><code>Click</code> — Select one field</li>
+                    <li><code>Ctrl/Cmd + Click</code> — Add/remove from selection</li>
+                    <li><code>Shift + Click</code> — Select range</li>
+                    <li><code>☑</code> on category — Select all in category</li>
+                </ul>
+                
+                <h4>Keyboard Shortcuts</h4>
+                <ul>
+                    <li><code>Delete</code> / <code>Backspace</code> — Remove selected field</li>
+                    <li><code>Escape</code> — Cancel placement</li>
+                </ul>
+            </div>
+            
+            <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileUpload').click()">
+                <input type="file" id="fileUpload" accept=".pdf,.png,.jpg,.jpeg">
+                📁 Upload Form (PDF or Image)
+            </div>
+            
+            <div class="offset-section">
+                <div class="offset-header">
+                    <strong>📐 Coordinate Settings</strong>
+                    <button class="offset-help-btn" onclick="toggleOffsetHelp()">What's this?</button>
+                </div>
+                
+                <div class="offset-explanation" id="offsetExplanation">
+                    <strong>When do you need these?</strong><br><br>
+                    
+                    <strong>Y_BASE</strong> (usually 792 for letter-size): The page height in PDF points. 
+                    PDFs use bottom-left origin, but we display top-left. This converts between them.<br><br>
+                    
+                    <strong>X_OFFSET</strong> (usually 0): Some PDFs have a "CropBox" that offsets content 
+                    from the edge (common with scanned forms or print-ready PDFs). If your filled text 
+                    appears shifted left/right, adjust this (typical values: 36-40).<br><br>
+                    
+                    <strong>Baseline↑</strong> (default 3): How far above the box bottom the text baseline sits. 
+                    Adjust if text appears too high or low in fields.<br><br>
+                    
+                    <strong>Tip:</strong> Start with defaults. If text is misaligned when you fill the PDF, 
+                    come back and adjust these values.
+                </div>
+                
+                <div class="offset-inputs">
+                    <div class="row">
+                        <div>
+                            <label>X_OFFSET</label>
+                            <input type="number" id="xOffset" value="0" step="1">
+                        </div>
+                        <div>
+                            <label>Y_BASE</label>
+                            <input type="number" id="yBase" value="792" step="1">
+                        </div>
+                        <div>
+                            <label>Baseline↑</label>
+                            <input type="number" id="baselineOffset" value="3" step="1">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="page-btns" id="pageBtns"></div>
+            
+            <div class="controls-row">
+                <span>Zoom:</span>
+                <input type="range" id="zoom" min="50" max="200" value="100">
+                <span id="zoomVal">100%</span>
+            </div>
+            
+            <div class="snap-row">
+                <label><input type="checkbox" id="snapEnabled" checked> Snap</label>
+                <label><input type="checkbox" id="snapEdges" checked> Edges</label>
+                <label><input type="checkbox" id="snapCenter" checked> Centers</label>
+            </div>
+            
+            <h2>➕ Add New Field</h2>
+            <div class="add-field-section">
+                <input type="text" id="newFieldName" placeholder="Field name (e.g., patient_name)">
+                
+                <div class="field-type-selector">
+                    <button class="field-type-btn active" data-type="text">📝 Text</button>
+                    <button class="field-type-btn" data-type="checkbox">☑️ Check</button>
+                    <button class="field-type-btn" data-type="signature">✍️ Sig</button>
+                    <button class="field-type-btn" data-type="date">📅 Date</button>
+                </div>
+                
+                <div class="date-format-selector" id="dateFormatSelector">
+                    <label><input type="radio" name="dateFormat" value="6"> 6-digit (MMDDYY)</label>
+                    <label><input type="radio" name="dateFormat" value="8" checked> 8-digit (MMDDYYYY)</label>
+                </div>
+                
+                <div style="font-size:0.75rem;color:#888;margin-bottom:4px;">Add to category:</div>
+                <div class="category-row">
+                    <select id="newFieldCategory"></select>
+                    <button class="btn btn-secondary" onclick="openCategoryModal()" title="Add Category">+ New</button>
+                </div>
+                
+                <div class="add-field-row">
+                    <button class="btn btn-primary" id="addFieldBtn">Add Field</button>
+                </div>
+            </div>
+            
+            <h2>📋 Unmapped (<span id="unmappedCount">0</span>)</h2>
+            <div class="unmapped-pool" id="unmappedPool">
+                <p style="color:#666;font-size:0.75rem;padding:10px;">No unmapped fields</p>
+            </div>
+            
+            <h2>
+                ✅ Mapped (<span id="mappedCount">0</span>)
+                <button class="btn btn-small btn-secondary" onclick="openCategoryModal()" style="margin-left:auto;">+ Category</button>
+            </h2>
+            <div style="font-size:0.7rem;color:#888;margin-bottom:6px;">
+                Click = select • Shift+click = range • Ctrl+click = add/remove • Drag to reorder
+            </div>
+            <div class="categories-container" id="categoriesContainer"></div>
+            
+            <h2>📤 Export</h2>
+            <div class="export-section">
+                <div class="export-tabs">
+                    <button class="export-tab active" data-tab="pdflib">PDF Filler</button>
+                    <button class="export-tab" data-tab="raw">Raw</button>
+                    <button class="export-tab" data-tab="claude">Claude</button>
+                </div>
+                <textarea id="exportArea" readonly></textarea>
+                <button class="btn btn-success" id="copyBtn" style="width:100%;margin-top:8px;">📋 Copy</button>
+            </div>
+            
+            <div class="file-actions">
+                <button class="btn btn-secondary" id="saveBtn">💾 Save File</button>
+                <button class="btn btn-secondary" id="loadBtn">📂 Load File</button>
+                <button class="btn btn-secondary" id="newBtn">🆕 New</button>
+                <button class="btn btn-danger btn-small" id="clearStorageBtn">Clear Autosave</button>
+            </div>
+        </div>
+        
+        <div class="main">
+            <div class="canvas-wrapper" id="canvasWrapper">
+                <canvas id="formCanvas"></canvas>
+                <div id="fieldsOverlay"></div>
+                <div id="snapGuides"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const STORAGE_KEY = 'formFieldMapTool_autosave';
+        const FIELD_DEFAULTS = {
+            text:      { w: 100, h: 16, anchor: 'bottom-left' },
+            checkbox:  { w: 14,  h: 14, anchor: 'center' },
+            signature: { w: 200, h: 30, anchor: 'bottom-left' },
+            date6:     { w: 72,  h: 16, anchor: 'bottom-left', digits: 6 },
+            date8:     { w: 96,  h: 16, anchor: 'bottom-left', digits: 8 },
+        };
+
+        // State
+        let pageImages = {}, pageDims = {};
+        let categories = ['General'];
+        let categoryFields = { 'General': [] };
+        let collapsedCategories = new Set();
+        let unmappedFields = [];
+        let currentPage = 1, totalPages = 0, zoom = 1;
+        let selectedTemplate = null, selectedFieldId = null;
+        let dragging = false, resizing = false, resizeDir = '';
+        let dragStart = {};
+        let currentExportTab = 'pdflib';
+        let editingFieldId = null;
+        let lastDateFormat = '8';
+        let currentFieldType = 'text';
+        let dragFieldId = null;
+        let dragSourceCategory = null;
+        let multiSelected = new Set();
+        let lastClickedId = null;
+        let autosaveTimeout = null;
+
+        const canvas = document.getElementById('formCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('fieldsOverlay');
+        const snapGuidesEl = document.getElementById('snapGuides');
+        const wrapper = document.getElementById('canvasWrapper');
+
+        // Help toggles
+        function toggleHelp() {
+            const panel = document.getElementById('helpPanel');
+            const toggle = document.querySelector('.help-toggle');
+            panel.classList.toggle('visible');
+            toggle.textContent = panel.classList.contains('visible') ? 'Hide help ▲' : 'Show help ▼';
+        }
+        
+        function toggleOffsetHelp() {
+            document.getElementById('offsetExplanation').classList.toggle('visible');
+        }
+
+        // Autosave
+        function scheduleAutosave() {
+            if (autosaveTimeout) clearTimeout(autosaveTimeout);
+            document.getElementById('autosaveIndicator').textContent = '💾 Saving...';
+            document.getElementById('autosaveIndicator').classList.add('saving');
+            
+            autosaveTimeout = setTimeout(() => {
+                saveToLocalStorage();
+                document.getElementById('autosaveIndicator').textContent = '✓ Saved';
+                document.getElementById('autosaveIndicator').classList.remove('saving');
+            }, 1000);
+        }
+        
+        function saveToLocalStorage() {
+            const data = {
+                categories,
+                categoryFields,
+                unmappedFields,
+                lastDateFormat,
+                collapsedCategories: Array.from(collapsedCategories),
+                settings: {
+                    xOffset: document.getElementById('xOffset').value,
+                    yBase: document.getElementById('yBase').value,
+                    baselineOffset: document.getElementById('baselineOffset').value
+                }
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+        
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (!saved) return false;
+            
+            try {
+                const data = JSON.parse(saved);
+                categories = data.categories || ['General'];
+                categoryFields = data.categoryFields || { 'General': [] };
+                unmappedFields = data.unmappedFields || [];
+                lastDateFormat = data.lastDateFormat || '8';
+                collapsedCategories = new Set(data.collapsedCategories || []);
+                
+                if (data.settings) {
+                    document.getElementById('xOffset').value = data.settings.xOffset || 0;
+                    document.getElementById('yBase').value = data.settings.yBase || 792;
+                    document.getElementById('baselineOffset').value = data.settings.baselineOffset || 3;
+                }
+                
+                return true;
+            } catch (e) {
+                console.error('Failed to load autosave:', e);
+                return false;
+            }
+        }
+        
+        document.getElementById('clearStorageBtn').onclick = () => {
+            if (confirm('Clear autosaved data? This cannot be undone.')) {
+                localStorage.removeItem(STORAGE_KEY);
+                location.reload();
+            }
+        };
+        
+        document.getElementById('newBtn').onclick = () => {
+            if (confirm('Start new project? Unsaved changes will be lost.')) {
+                localStorage.removeItem(STORAGE_KEY);
+                location.reload();
+            }
+        };
+
+        // Helper functions
+        function getAllMappedFields() {
+            const all = [];
+            categories.forEach(cat => {
+                (categoryFields[cat] || []).forEach(f => all.push(f));
+            });
+            return all;
+        }
+
+        function getGlobalIndex(fieldId) {
+            return getAllMappedFields().findIndex(f => f.id === fieldId);
+        }
+
+        function findField(fieldId) {
+            for (const cat of categories) {
+                const field = (categoryFields[cat] || []).find(f => f.id === fieldId);
+                if (field) return { field, category: cat };
+            }
+            return null;
+        }
+
+        // Field type selector
+        document.querySelectorAll('.field-type-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.field-type-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentFieldType = btn.dataset.type;
+                document.getElementById('dateFormatSelector').classList.toggle('visible', currentFieldType === 'date');
+            };
+        });
+
+        document.querySelectorAll('input[name="dateFormat"]').forEach(radio => {
+            radio.onchange = () => { lastDateFormat = radio.value; scheduleAutosave(); };
+        });
+
+        // Category management
+        function updateCategorySelects() {
+            const selects = [document.getElementById('newFieldCategory'), document.getElementById('editFieldCategory')];
+            selects.forEach(select => {
+                if (!select) return;
+                const current = select.value;
+                select.innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
+                if (categories.includes(current)) select.value = current;
+            });
+        }
+
+        function openCategoryModal() {
+            document.getElementById('newCategoryName').value = '';
+            document.getElementById('categoryModal').classList.remove('hidden');
+            document.getElementById('newCategoryName').focus();
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('categoryModal').classList.add('hidden');
+        }
+
+        function addCategory() {
+            const name = document.getElementById('newCategoryName').value.trim();
+            if (!name || categories.includes(name)) { closeCategoryModal(); return; }
+            categories.push(name);
+            categoryFields[name] = [];
+            updateCategorySelects();
+            closeCategoryModal();
+            updateUI();
+            scheduleAutosave();
+        }
+
+        document.getElementById('newCategoryName').onkeypress = (e) => { if (e.key === 'Enter') addCategory(); };
+
+        function deleteCategory(catName) {
+            if (categories.length === 1) return alert('Cannot delete the only category');
+            const fields = categoryFields[catName] || [];
+            const msg = fields.length > 0 
+                ? `Delete "${catName}" and move its ${fields.length} field(s) to General?`
+                : `Delete empty category "${catName}"?`;
+            if (!confirm(msg)) return;
+            
+            categoryFields['General'] = (categoryFields['General'] || []).concat(fields);
+            delete categoryFields[catName];
+            categories = categories.filter(c => c !== catName);
+            collapsedCategories.delete(catName);
+            
+            updateCategorySelects();
+            updateUI();
+            scheduleAutosave();
+        }
+
+        function renameCategory(oldName) {
+            const newName = prompt('New category name:', oldName);
+            if (!newName || newName === oldName || categories.includes(newName)) return;
+            
+            const idx = categories.indexOf(oldName);
+            categories[idx] = newName;
+            categoryFields[newName] = categoryFields[oldName];
+            delete categoryFields[oldName];
+            
+            if (collapsedCategories.has(oldName)) {
+                collapsedCategories.delete(oldName);
+                collapsedCategories.add(newName);
+            }
+            
+            updateCategorySelects();
+            updateUI();
+            scheduleAutosave();
+        }
+
+        // File upload
+        document.getElementById('fileUpload').onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            document.getElementById('uploadArea').classList.add('loaded');
+            document.getElementById('uploadArea').textContent = '✅ ' + file.name;
+            
+            if (file.type === 'application/pdf') await loadPDF(file);
+            else await loadImage(file);
+        };
+
+        async function loadPDF(file) {
+            const loading = document.getElementById('loading');
+            loading.classList.remove('hidden');
+            
+            try {
+                document.getElementById('loadingText').textContent = 'Loading PDF...';
+                const pdf = await pdfjsLib.getDocument(await file.arrayBuffer()).promise;
+                totalPages = pdf.numPages;
+                
+                for (let i = 1; i <= totalPages; i++) {
+                    document.getElementById('loadingText').textContent = `Rendering page ${i}/${totalPages}...`;
+                    const page = await pdf.getPage(i);
+                    const viewport = page.getViewport({ scale: 1 });
+                    
+                    const c = document.createElement('canvas');
+                    c.width = viewport.width;
+                    c.height = viewport.height;
+                    await page.render({ canvasContext: c.getContext('2d'), viewport }).promise;
+                    pageImages[i] = c.toDataURL();
+                    pageDims[i] = { w: viewport.width, h: viewport.height };
+                }
+                
+                document.getElementById('yBase').value = Math.round(pageDims[1].h);
+                setupPages();
+                showPage(1);
+            } catch (err) {
+                alert('Error loading PDF: ' + err.message);
+            }
+            
+            loading.classList.add('hidden');
+        }
+
+        async function loadImage(file) {
+            const loading = document.getElementById('loading');
+            loading.classList.remove('hidden');
+            
+            const url = await new Promise(r => {
+                const reader = new FileReader();
+                reader.onload = e => r(e.target.result);
+                reader.readAsDataURL(file);
+            });
+            
+            const img = await new Promise(r => {
+                const i = new Image(); i.onload = () => r(i); i.src = url;
+            });
+            
+            totalPages = 1;
+            pageImages[1] = url;
+            pageDims[1] = { w: img.width, h: img.height };
+            
+            document.getElementById('yBase').value = img.height;
+            setupPages();
+            showPage(1);
+            loading.classList.add('hidden');
+        }
+
+        function setupPages() {
+            const btns = document.getElementById('pageBtns');
+            btns.innerHTML = '';
+            for (let i = 1; i <= totalPages; i++) {
+                const b = document.createElement('button');
+                b.className = 'page-btn' + (i === 1 ? ' active' : '');
+                b.textContent = 'Page ' + i;
+                b.onclick = () => showPage(i);
+                btns.appendChild(b);
+            }
+        }
+
+        function showPage(p) {
+            currentPage = p;
+            document.querySelectorAll('.page-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === p));
+            
+            const img = new Image();
+            img.onload = () => {
+                canvas.width = pageDims[p].w * zoom;
+                canvas.height = pageDims[p].h * zoom;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                renderFields();
+            };
+            img.src = pageImages[p];
+        }
+
+        document.getElementById('zoom').oninput = (e) => {
+            zoom = e.target.value / 100;
+            document.getElementById('zoomVal').textContent = e.target.value + '%';
+            if (pageImages[currentPage]) showPage(currentPage);
+        };
+
+        ['xOffset', 'yBase', 'baselineOffset'].forEach(id => {
+            document.getElementById(id).oninput = () => { updateExport(); scheduleAutosave(); };
+        });
+
+        // Add new field
+        document.getElementById('addFieldBtn').onclick = () => {
+            const input = document.getElementById('newFieldName');
+            const name = input.value.trim();
+            if (!name) return;
+            
+            const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now();
+            
+            let fieldType = currentFieldType;
+            if (fieldType === 'date') fieldType = 'date' + lastDateFormat;
+            
+            const defaults = FIELD_DEFAULTS[fieldType];
+            const category = document.getElementById('newFieldCategory').value || 'General';
+            
+            unmappedFields.push({
+                id, label: name, type: fieldType, category,
+                w: defaults.w, h: defaults.h, anchor: defaults.anchor, digits: defaults.digits
+            });
+            
+            input.value = '';
+            updateUI();
+            scheduleAutosave();
+        };
+
+        document.getElementById('newFieldName').onkeypress = (e) => {
+            if (e.key === 'Enter') document.getElementById('addFieldBtn').click();
+        };
+
+        function updateUI() {
+            updateCategorySelects();
+            updateUnmappedPool();
+            updateCategoriesView();
+            updateExport();
+        }
+
+        function getTypeBadge(type) {
+            return { text: 'TXT', checkbox: 'CHK', signature: 'SIG', date6: 'D6', date8: 'D8' }[type] || 'TXT';
+        }
+
+        function getTypeClass(type) {
+            if (type?.startsWith('date')) return 'date';
+            return type || 'text';
+        }
+
+        // Unmapped pool with delete
+        function updateUnmappedPool() {
+            const pool = document.getElementById('unmappedPool');
+            document.getElementById('unmappedCount').textContent = unmappedFields.length;
+            
+            if (unmappedFields.length === 0) {
+                pool.innerHTML = '<p style="color:#666;font-size:0.75rem;padding:10px;">No unmapped fields. Add fields above.</p>';
+                return;
+            }
+            
+            pool.innerHTML = unmappedFields.map((f, i) => `
+                <span class="unmapped-chip ${selectedTemplate?.index === i ? 'selected' : ''}" data-index="${i}">
+                    <span class="chip-type">${getTypeBadge(f.type)}</span>
+                    ${f.label}
+                    <span class="delete-chip" data-delete="${i}" title="Delete">×</span>
+                </span>
+            `).join('');
+            
+            pool.querySelectorAll('.unmapped-chip').forEach(chip => {
+                chip.onclick = (e) => {
+                    if (e.target.classList.contains('delete-chip')) {
+                        const idx = parseInt(e.target.dataset.delete);
+                        unmappedFields.splice(idx, 1);
+                        if (selectedTemplate?.index === idx) selectedTemplate = null;
+                        updateUI();
+                        scheduleAutosave();
+                    } else {
+                        selectUnmappedField(parseInt(chip.dataset.index));
+                    }
+                };
+            });
+        }
+
+        function selectUnmappedField(index) {
+            selectedTemplate = { index, field: unmappedFields[index] };
+            wrapper.style.cursor = 'crosshair';
+            selectedFieldId = null;
+            multiSelected.clear();
+            updateUnmappedPool();
+            renderFields();
+        }
+
+        // Categories view
+        function updateCategoriesView() {
+            const container = document.getElementById('categoriesContainer');
+            const allFields = getAllMappedFields();
+            document.getElementById('mappedCount').textContent = allFields.length;
+            
+            if (categories.length === 0) {
+                container.innerHTML = '<p style="color:#666;padding:15px;text-align:center;">No categories</p>';
+                return;
+            }
+            
+            let html = '';
+            
+            if (multiSelected.size > 0) {
+                html += `
+                    <div class="multi-select-bar">
+                        <span class="count">${multiSelected.size} selected</span>
+                        <span>Move to:</span>
+                        <select id="multiMoveCategory">
+                            ${categories.map(c => `<option value="${c}">${c}</option>`).join('')}
+                        </select>
+                        <button class="btn btn-primary" onclick="moveSelectedToCategory()">Move</button>
+                        <button class="clear-btn" onclick="clearMultiSelect()" title="Clear selection">×</button>
+                    </div>
+                `;
+            }
+            
+            let globalIndex = 0;
+            
+            html += categories.map(cat => {
+                const fields = categoryFields[cat] || [];
+                const isCollapsed = collapsedCategories.has(cat);
+                
+                const fieldsHTML = fields.length === 0 
+                    ? '<div class="category-fields empty">Drop fields here</div>'
+                    : `<div class="category-fields ${isCollapsed ? 'collapsed' : ''}">${
+                        fields.map(f => {
+                            const idx = globalIndex++;
+                            const pdf = getPdfCoords(f);
+                            const isMulti = multiSelected.has(f.id);
+                            const isSingle = selectedFieldId === f.id && !isMulti;
+                            return `
+                                <div class="field-item ${isSingle ? 'selected' : ''} ${isMulti ? 'multi-selected' : ''}" 
+                                     data-id="${f.id}" data-category="${cat}" data-index="${idx}" draggable="true">
+                                    <span class="order-num">${idx + 1}</span>
+                                    <span class="type-badge ${getTypeClass(f.type)}">${getTypeBadge(f.type)}</span>
+                                    <span class="drag-handle">⬍</span>
+                                    <div class="field-info">
+                                        <div class="name">${f.label}</div>
+                                        <div class="coords">P${f.page} (${Math.round(pdf.x)},${Math.round(pdf.y)})</div>
+                                    </div>
+                                    <div class="actions">
+                                        <button class="action-btn edit" onclick="event.stopPropagation(); openEditModal('${f.id}')" title="Edit">✏️</button>
+                                        <button class="action-btn" onclick="event.stopPropagation(); unmapField('${f.id}')" title="Remove">×</button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')
+                    }</div>`;
+                
+                return `
+                    <div class="category" data-category="${cat}">
+                        <div class="category-header ${isCollapsed ? 'collapsed' : ''}" data-category="${cat}">
+                            <span class="collapse-icon">▼</span>
+                            <span class="category-name">${cat}</span>
+                            <span class="category-count">${fields.length}</span>
+                            <div class="category-actions">
+                                <button class="cat-btn" onclick="event.stopPropagation(); selectAllInCategory('${cat}')" title="Select all">☑</button>
+                                <button class="cat-btn" onclick="event.stopPropagation(); renameCategory('${cat}')" title="Rename">✏️</button>
+                                <button class="cat-btn" onclick="event.stopPropagation(); deleteCategory('${cat}')" title="Delete category">🗑</button>
+                            </div>
+                        </div>
+                        ${fieldsHTML}
+                    </div>
+                `;
+            }).join('');
+            
+            container.innerHTML = html;
+            
+            // Event handlers
+            container.querySelectorAll('.category-header').forEach(header => {
+                header.onclick = (e) => {
+                    if (e.target.closest('.category-actions')) return;
+                    const cat = header.dataset.category;
+                    if (collapsedCategories.has(cat)) collapsedCategories.delete(cat);
+                    else collapsedCategories.add(cat);
+                    updateCategoriesView();
+                    scheduleAutosave();
+                };
+                
+                header.ondragover = (e) => { e.preventDefault(); if (dragFieldId) header.classList.add('drag-over'); };
+                header.ondragleave = () => header.classList.remove('drag-over');
+                header.ondrop = (e) => {
+                    e.preventDefault();
+                    if (!dragFieldId || dragFieldId.length === 0) return;
+                    
+                    const targetCat = header.dataset.category;
+                    const fieldsToMove = [];
+                    dragFieldId.forEach(id => {
+                        for (const cat of categories) {
+                            const idx = (categoryFields[cat] || []).findIndex(f => f.id === id);
+                            if (idx !== -1) {
+                                fieldsToMove.push(categoryFields[cat].splice(idx, 1)[0]);
+                                break;
+                            }
+                        }
+                    });
+                    
+                    categoryFields[targetCat].push(...fieldsToMove);
+                    collapsedCategories.delete(targetCat);
+                    multiSelected.clear();
+                    updateCategoriesView();
+                    renderFields();
+                    updateExport();
+                    scheduleAutosave();
+                    header.classList.remove('drag-over');
+                };
+            });
+            
+            container.querySelectorAll('.field-item').forEach(item => {
+                item.onclick = (e) => {
+                    if (e.target.closest('.actions')) return;
+                    
+                    const fieldId = item.dataset.id;
+                    const fieldIndex = parseInt(item.dataset.index);
+                    
+                    if (e.shiftKey && lastClickedId) {
+                        const lastIndex = getGlobalIndex(lastClickedId);
+                        const start = Math.min(lastIndex, fieldIndex);
+                        const end = Math.max(lastIndex, fieldIndex);
+                        const all = getAllMappedFields();
+                        for (let i = start; i <= end; i++) multiSelected.add(all[i].id);
+                        selectedFieldId = null;
+                    } else if (e.ctrlKey || e.metaKey) {
+                        if (multiSelected.has(fieldId)) multiSelected.delete(fieldId);
+                        else multiSelected.add(fieldId);
+                        selectedFieldId = null;
+                    } else {
+                        multiSelected.clear();
+                        selectedFieldId = fieldId;
+                        const result = findField(fieldId);
+                        if (result && result.field.page !== currentPage) showPage(result.field.page);
+                    }
+                    
+                    lastClickedId = fieldId;
+                    updateCategoriesView();
+                    renderFields();
+                };
+                
+                item.ondragstart = (e) => {
+                    const fieldId = item.dataset.id;
+                    dragFieldId = multiSelected.has(fieldId) ? Array.from(multiSelected) : [fieldId];
+                    if (!multiSelected.has(fieldId)) multiSelected.clear();
+                    dragSourceCategory = item.dataset.category;
+                    item.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                };
+                
+                item.ondragend = () => {
+                    item.classList.remove('dragging');
+                    dragFieldId = null;
+                    dragSourceCategory = null;
+                    container.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+                };
+                
+                item.ondragover = (e) => {
+                    e.preventDefault();
+                    if (dragFieldId && !dragFieldId.includes(item.dataset.id)) item.classList.add('drag-over');
+                };
+                
+                item.ondragleave = () => item.classList.remove('drag-over');
+                
+                item.ondrop = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!dragFieldId || dragFieldId.length === 0) return;
+                    
+                    const targetId = item.dataset.id;
+                    const targetCat = item.dataset.category;
+                    if (dragFieldId.includes(targetId)) return;
+                    
+                    const fieldsToMove = [];
+                    dragFieldId.forEach(id => {
+                        for (const cat of categories) {
+                            const idx = (categoryFields[cat] || []).findIndex(f => f.id === id);
+                            if (idx !== -1) {
+                                fieldsToMove.push(categoryFields[cat].splice(idx, 1)[0]);
+                                break;
+                            }
+                        }
+                    });
+                    
+                    const targetIdx = categoryFields[targetCat].findIndex(f => f.id === targetId);
+                    categoryFields[targetCat].splice(targetIdx, 0, ...fieldsToMove);
+                    
+                    multiSelected.clear();
+                    updateCategoriesView();
+                    renderFields();
+                    updateExport();
+                    scheduleAutosave();
+                    item.classList.remove('drag-over');
+                };
+            });
+        }
+
+        window.clearMultiSelect = () => { multiSelected.clear(); updateCategoriesView(); renderFields(); };
+        
+        window.moveSelectedToCategory = () => {
+            const targetCat = document.getElementById('multiMoveCategory').value;
+            if (!targetCat || multiSelected.size === 0) return;
+            
+            const fieldsToMove = [];
+            multiSelected.forEach(id => {
+                for (const cat of categories) {
+                    const idx = (categoryFields[cat] || []).findIndex(f => f.id === id);
+                    if (idx !== -1) {
+                        fieldsToMove.push(categoryFields[cat].splice(idx, 1)[0]);
+                        break;
+                    }
+                }
+            });
+            
+            categoryFields[targetCat].push(...fieldsToMove);
+            collapsedCategories.delete(targetCat);
+            multiSelected.clear();
+            updateCategoriesView();
+            renderFields();
+            updateExport();
+            scheduleAutosave();
+        };
+        
+        window.selectAllInCategory = (cat) => {
+            const fields = categoryFields[cat] || [];
+            if (fields.length === 0) return;
+            const allSelected = fields.every(f => multiSelected.has(f.id));
+            if (allSelected) fields.forEach(f => multiSelected.delete(f.id));
+            else fields.forEach(f => multiSelected.add(f.id));
+            selectedFieldId = null;
+            updateCategoriesView();
+            renderFields();
+        };
+
+        function selectMappedField(fieldId) {
+            multiSelected.clear();
+            selectedFieldId = fieldId;
+            selectedTemplate = null;
+            wrapper.style.cursor = '';
+            updateUnmappedPool();
+            updateCategoriesView();
+            renderFields();
+            const result = findField(fieldId);
+            if (result && result.field.page !== currentPage) showPage(result.field.page);
+        }
+
+        window.unmapField = (fieldId) => {
+            const result = findField(fieldId);
+            if (!result) return;
+            
+            const { field, category } = result;
+            categoryFields[category] = categoryFields[category].filter(f => f.id !== fieldId);
+            
+            unmappedFields.push({
+                id: field.id, label: field.label, type: field.type || 'text', category,
+                w: field.w, h: field.h, anchor: field.anchor, digits: field.digits
+            });
+            
+            if (selectedFieldId === fieldId) selectedFieldId = null;
+            multiSelected.delete(fieldId);
+            updateUI();
+            scheduleAutosave();
+            renderFields();
+        };
+
+        // Edit modal
+        window.openEditModal = (fieldId) => {
+            const result = findField(fieldId);
+            if (!result) return;
+            
+            editingFieldId = fieldId;
+            const { field, category } = result;
+            
+            document.getElementById('editFieldId').value = field.id;
+            document.getElementById('editFieldLabel').value = field.label;
+            document.getElementById('editFieldType').value = field.type || 'text';
+            updateCategorySelects();
+            document.getElementById('editFieldCategory').value = category;
+            document.getElementById('editModal').classList.remove('hidden');
+        };
+
+        window.closeEditModal = () => {
+            document.getElementById('editModal').classList.add('hidden');
+            editingFieldId = null;
+        };
+
+        window.saveFieldEdit = () => {
+            if (!editingFieldId) return;
+            
+            const result = findField(editingFieldId);
+            if (!result) return;
+            
+            const { field, category: oldCategory } = result;
+            const newCategory = document.getElementById('editFieldCategory').value;
+            
+            field.id = document.getElementById('editFieldId').value.trim() || field.id;
+            field.label = document.getElementById('editFieldLabel').value.trim() || field.label;
+            
+            const newType = document.getElementById('editFieldType').value;
+            if (newType !== field.type) {
+                const defaults = FIELD_DEFAULTS[newType];
+                field.type = newType;
+                field.anchor = defaults.anchor;
+                field.digits = defaults.digits;
+            }
+            
+            if (newCategory !== oldCategory) {
+                categoryFields[oldCategory] = categoryFields[oldCategory].filter(f => f.id !== field.id);
+                categoryFields[newCategory].push(field);
+            }
+            
+            if (editingFieldId !== field.id && selectedFieldId === editingFieldId) selectedFieldId = field.id;
+            
+            closeEditModal();
+            updateUI();
+            renderFields();
+            scheduleAutosave();
+        };
+
+        // Export coordinates
+        function getExportData(f) {
+            const xOffset = parseInt(document.getElementById('xOffset').value) || 0;
+            const yBase = parseInt(document.getElementById('yBase').value) || 792;
+            const baselineOffset = parseInt(document.getElementById('baselineOffset').value) || 3;
+            const type = f.type || 'text';
+            
+            if (type === 'checkbox') {
+                return {
+                    type: 'checkbox',
+                    x: Math.round((f.x + f.w / 2 + xOffset) * 10) / 10,
+                    y: Math.round((yBase - (f.y + f.h / 2)) * 10) / 10,
+                    size: f.w
+                };
+            } else if (type === 'signature') {
+                return {
+                    type: 'signature',
+                    x: Math.round((f.x + xOffset) * 10) / 10,
+                    y: Math.round((yBase - (f.y + f.h)) * 10) / 10,
+                    maxWidth: f.w,
+                    maxHeight: f.h
+                };
+            } else if (type === 'date6' || type === 'date8') {
+                return {
+                    type: 'date',
+                    x: Math.round((f.x + xOffset) * 10) / 10,
+                    y: Math.round((yBase - (f.y + f.h) + baselineOffset) * 10) / 10,
+                    totalWidth: f.w,
+                    digits: f.digits || (type === 'date6' ? 6 : 8)
+                };
+            } else {
+                return {
+                    type: 'text',
+                    x: Math.round((f.x + xOffset) * 10) / 10,
+                    y: Math.round((yBase - (f.y + f.h) + baselineOffset) * 10) / 10,
+                    maxWidth: f.w
+                };
+            }
+        }
+        
+        function getPdfCoords(f) {
+            const data = getExportData(f);
+            return { x: data.x, y: data.y };
+        }
+
+        // Place field
+        wrapper.onclick = (e) => {
+            if (!selectedTemplate || e.target.closest('.field-box')) return;
+            
+            const rect = wrapper.getBoundingClientRect();
+            let clickX = Math.round((e.clientX - rect.left) / zoom);
+            let clickY = Math.round((e.clientY - rect.top) / zoom);
+            
+            const template = selectedTemplate.field;
+            let fieldX = clickX, fieldY = clickY;
+            if (template.anchor === 'center') {
+                fieldX = clickX - template.w / 2;
+                fieldY = clickY - template.h / 2;
+            }
+            
+            const newField = {
+                id: template.id, label: template.label, type: template.type, page: currentPage,
+                x: fieldX, y: fieldY, w: template.w, h: template.h, anchor: template.anchor, digits: template.digits
+            };
+            
+            const category = template.category || 'General';
+            if (!categoryFields[category]) categoryFields[category] = [];
+            categoryFields[category].push(newField);
+            
+            unmappedFields.splice(selectedTemplate.index, 1);
+            selectedFieldId = newField.id;
+            selectedTemplate = null;
+            wrapper.style.cursor = '';
+            
+            updateUI();
+            renderFields();
+            scheduleAutosave();
+        };
+
+        // Render fields
+        function renderFields() {
+            overlay.innerHTML = '';
+            overlay.style.width = canvas.width + 'px';
+            overlay.style.height = canvas.height + 'px';
+            snapGuidesEl.innerHTML = '';
+            
+            const allFields = getAllMappedFields();
+            
+            allFields.forEach((f, globalIdx) => {
+                if (f.page !== currentPage) return;
+                
+                const typeClass = getTypeClass(f.type);
+                const isMulti = multiSelected.has(f.id);
+                const isSingle = selectedFieldId === f.id && !isMulti;
+                
+                const box = document.createElement('div');
+                box.className = `field-box ${typeClass} ${isSingle ? 'selected' : ''} ${isMulti ? 'multi-selected' : ''}`;
+                box.style.cssText = `left:${f.x*zoom}px;top:${f.y*zoom}px;width:${f.w*zoom}px;height:${f.h*zoom}px;`;
+                box.dataset.id = f.id;
+                
+                const anchorHTML = (f.anchor === 'center' || f.type === 'checkbox')
+                    ? '<div class="anchor-point" style="left:50%;top:50%;transform:translate(-50%,-50%);"></div>'
+                    : '<div class="anchor-point" style="left:-3px;bottom:-3px;"></div>';
+                
+                box.innerHTML = `
+                    <div class="label">${f.label}</div>
+                    <div class="order-badge">#${globalIdx + 1}</div>
+                    ${anchorHTML}
+                    <div class="handle se" data-dir="se"></div>
+                    <div class="handle e" data-dir="e"></div>
+                    <div class="handle s" data-dir="s"></div>
+                `;
+                box.onmousedown = startDrag;
+                overlay.appendChild(box);
+            });
+        }
+
+        function startDrag(e) {
+            e.stopPropagation();
+            const fieldId = e.currentTarget.dataset.id;
+            const result = findField(fieldId);
+            if (!result) return;
+            
+            const f = result.field;
+            selectedFieldId = fieldId;
+            selectedTemplate = null;
+            wrapper.style.cursor = '';
+            
+            if (e.target.classList.contains('handle')) {
+                resizing = true;
+                resizeDir = e.target.dataset.dir;
+            } else {
+                dragging = true;
+            }
+            
+            dragStart = { mx: e.clientX, my: e.clientY, x: f.x, y: f.y, w: f.w, h: f.h };
+            document.onmousemove = onDrag;
+            document.onmouseup = stopDrag;
+            
+            updateUnmappedPool();
+            updateCategoriesView();
+            renderFields();
+        }
+
+        function onDrag(e) {
+            const result = findField(selectedFieldId);
+            if (!result) return;
+            
+            const f = result.field;
+            const dx = (e.clientX - dragStart.mx) / zoom;
+            const dy = (e.clientY - dragStart.my) / zoom;
+            
+            if (dragging) {
+                f.x = Math.round(dragStart.x + dx);
+                f.y = Math.round(dragStart.y + dy);
+            } else if (resizing) {
+                if (resizeDir.includes('e')) f.w = Math.max(10, Math.round(dragStart.w + dx));
+                if (resizeDir.includes('s')) f.h = Math.max(10, Math.round(dragStart.h + dy));
+            }
+            
+            if (document.getElementById('snapEnabled').checked) applySnap(f);
+            renderFields();
+        }
+
+        function applySnap(field) {
+            const dist = 10;
+            const guides = [];
+            const others = getAllMappedFields().filter(f => f.page === currentPage && f.id !== field.id);
+            
+            const edges = document.getElementById('snapEdges').checked;
+            const center = document.getElementById('snapCenter').checked;
+            
+            others.forEach(o => {
+                if (edges) {
+                    if (Math.abs(field.x - o.x) < dist) { field.x = o.x; guides.push({t:'v',p:o.x}); }
+                    if (Math.abs(field.x - (o.x + o.w)) < dist) { field.x = o.x + o.w; guides.push({t:'v',p:o.x+o.w}); }
+                    if (Math.abs((field.x + field.w) - o.x) < dist) { field.x = o.x - field.w; guides.push({t:'v',p:o.x}); }
+                    if (Math.abs((field.x + field.w) - (o.x + o.w)) < dist) { field.x = o.x + o.w - field.w; guides.push({t:'v',p:o.x+o.w}); }
+                    if (Math.abs(field.y - o.y) < dist) { field.y = o.y; guides.push({t:'h',p:o.y}); }
+                    if (Math.abs(field.y - (o.y + o.h)) < dist) { field.y = o.y + o.h; guides.push({t:'h',p:o.y+o.h}); }
+                    if (Math.abs((field.y + field.h) - o.y) < dist) { field.y = o.y - field.h; guides.push({t:'h',p:o.y}); }
+                    if (Math.abs((field.y + field.h) - (o.y + o.h)) < dist) { field.y = o.y + o.h - field.h; guides.push({t:'h',p:o.y+o.h}); }
+                }
+                if (center) {
+                    const fcx = field.x + field.w/2, fcy = field.y + field.h/2;
+                    const ocx = o.x + o.w/2, ocy = o.y + o.h/2;
+                    if (Math.abs(fcx - ocx) < dist) { field.x = ocx - field.w/2; guides.push({t:'v',p:ocx}); }
+                    if (Math.abs(fcy - ocy) < dist) { field.y = ocy - field.h/2; guides.push({t:'h',p:ocy}); }
+                }
+            });
+            
+            renderSnapGuides(guides);
+        }
+
+        function renderSnapGuides(guides) {
+            snapGuidesEl.innerHTML = '';
+            snapGuidesEl.style.cssText = `position:absolute;top:0;left:0;width:${canvas.width}px;height:${canvas.height}px;pointer-events:none;`;
+            
+            const seen = new Set();
+            guides.forEach(g => {
+                const key = g.t + Math.round(g.p);
+                if (seen.has(key)) return;
+                seen.add(key);
+                const el = document.createElement('div');
+                el.className = 'snap-guide ' + (g.t === 'h' ? 'horizontal' : 'vertical');
+                el.style[g.t === 'h' ? 'top' : 'left'] = (g.p * zoom) + 'px';
+                snapGuidesEl.appendChild(el);
+            });
+        }
+
+        function stopDrag() {
+            dragging = false; resizing = false;
+            document.onmousemove = null; document.onmouseup = null;
+            snapGuidesEl.innerHTML = '';
+            updateCategoriesView();
+            updateExport();
+            scheduleAutosave();
+        }
+
+        // Export
+        function updateExport() {
+            const xOffset = parseInt(document.getElementById('xOffset').value) || 0;
+            const yBase = parseInt(document.getElementById('yBase').value) || 792;
+            const baselineOffset = parseInt(document.getElementById('baselineOffset').value) || 3;
+            const allFields = getAllMappedFields();
+            
+            let output = '';
+            
+            if (currentExportTab === 'pdflib') {
+                const data = {
+                    settings: { X_OFFSET: xOffset, Y_BASE: yBase, BASELINE_OFFSET: baselineOffset },
+                    fields: allFields.map(f => ({ id: f.id, page: f.page, ...getExportData(f) }))
+                };
+                output = JSON.stringify(data, null, 2);
+            } else if (currentExportTab === 'raw') {
+                output = JSON.stringify({ categories, categoryFields, unmappedFields }, null, 2);
+            } else {
+                output = `# Form Field Coordinates\n\n`;
+                output += `Settings: X_OFFSET=${xOffset}, Y_BASE=${yBase}, BASELINE=${baselineOffset}\n\n`;
+                
+                categories.forEach(cat => {
+                    const fields = categoryFields[cat] || [];
+                    if (fields.length === 0) return;
+                    output += `### ${cat}\n\n`;
+                    fields.forEach(f => {
+                        const exp = getExportData(f);
+                        const idx = getGlobalIndex(f.id) + 1;
+                        output += `#${idx} **${f.label}** (${exp.type}, P${f.page}): `;
+                        if (exp.type === 'text') output += `x:${exp.x}, y:${exp.y}, maxWidth:${exp.maxWidth}\n`;
+                        else if (exp.type === 'date') output += `x:${exp.x}, y:${exp.y}, totalWidth:${exp.totalWidth}, digits:${exp.digits}\n`;
+                        else if (exp.type === 'checkbox') output += `x:${exp.x}, y:${exp.y}, size:${exp.size}\n`;
+                        else if (exp.type === 'signature') output += `x:${exp.x}, y:${exp.y}, maxWidth:${exp.maxWidth}, maxHeight:${exp.maxHeight}\n`;
+                    });
+                    output += '\n';
+                });
+                
+                output += '```javascript\nconst FIELDS = [\n';
+                allFields.forEach(f => {
+                    const exp = getExportData(f);
+                    let props = `id: "${f.id}", page: ${f.page}, type: "${exp.type}", x: ${exp.x}, y: ${exp.y}`;
+                    if (exp.type === 'text') props += `, maxWidth: ${exp.maxWidth}`;
+                    else if (exp.type === 'date') props += `, totalWidth: ${exp.totalWidth}, digits: ${exp.digits}`;
+                    else if (exp.type === 'checkbox') props += `, size: ${exp.size}`;
+                    else if (exp.type === 'signature') props += `, maxWidth: ${exp.maxWidth}, maxHeight: ${exp.maxHeight}`;
+                    output += `  { ${props} },\n`;
+                });
+                output += '];\n```';
+            }
+            
+            document.getElementById('exportArea').value = output;
+        }
+
+        document.querySelectorAll('.export-tab').forEach(tab => {
+            tab.onclick = () => {
+                document.querySelectorAll('.export-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentExportTab = tab.dataset.tab;
+                updateExport();
+            };
+        });
+
+        document.getElementById('copyBtn').onclick = () => {
+            navigator.clipboard.writeText(document.getElementById('exportArea').value);
+            document.getElementById('copyBtn').textContent = '✓ Copied!';
+            setTimeout(() => document.getElementById('copyBtn').textContent = '📋 Copy', 1500);
+        };
+
+        // Save/Load
+        document.getElementById('saveBtn').onclick = () => {
+            const data = JSON.stringify({
+                categories, categoryFields, unmappedFields, lastDateFormat,
+                collapsedCategories: Array.from(collapsedCategories),
+                settings: {
+                    xOffset: document.getElementById('xOffset').value,
+                    yBase: document.getElementById('yBase').value,
+                    baselineOffset: document.getElementById('baselineOffset').value
+                }
+            }, null, 2);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([data]));
+            a.download = 'form_mappings.json';
+            a.click();
+        };
+
+        document.getElementById('loadBtn').onclick = () => {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = '.json';
+            input.onchange = (e) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    try {
+                        const data = JSON.parse(ev.target.result);
+                        
+                        if (data.categories && data.categoryFields) {
+                            categories = data.categories;
+                            categoryFields = data.categoryFields;
+                            unmappedFields = data.unmappedFields || [];
+                            lastDateFormat = data.lastDateFormat || '8';
+                            collapsedCategories = new Set(data.collapsedCategories || []);
+                        } else if (data.fields) {
+                            const yBase = data.conversion?.Y_BASE || data.settings?.Y_BASE || 792;
+                            categories = ['General'];
+                            categoryFields = { 'General': [] };
+                            
+                            data.fields.forEach(f => {
+                                const cat = f.category || 'General';
+                                if (!categories.includes(cat)) { categories.push(cat); categoryFields[cat] = []; }
+                                categoryFields[cat].push({
+                                    id: f.id,
+                                    label: f.id.replace(/_p\d+_\d+$/, '').replace(/_\d+$/, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+                                    type: f.type || 'text',
+                                    page: f.page,
+                                    x: f.x || 0,
+                                    y: f.y ? yBase - f.y : 0,
+                                    w: f.width || f.w || f.maxWidth || 100,
+                                    h: f.height || f.h || f.maxHeight || 16,
+                                    anchor: f.anchor || 'bottom-left',
+                                    digits: f.digits
+                                });
+                            });
+                            unmappedFields = [];
+                        }
+                        
+                        if (data.settings) {
+                            document.getElementById('xOffset').value = data.settings.xOffset || data.settings.X_OFFSET || 0;
+                            document.getElementById('yBase').value = data.settings.yBase || data.settings.Y_BASE || 792;
+                            document.getElementById('baselineOffset').value = data.settings.baselineOffset || data.settings.BASELINE_OFFSET || 3;
+                        }
+                        
+                        updateUI();
+                        renderFields();
+                        scheduleAutosave();
+                    } catch (err) {
+                        alert('Error loading file: ' + err.message);
+                    }
+                };
+                reader.readAsText(e.target.files[0]);
+            };
+            input.click();
+        };
+
+        // Keyboard
+        document.onkeydown = (e) => {
+            if (e.key === 'Escape') {
+                selectedTemplate = null;
+                wrapper.style.cursor = '';
+                updateUnmappedPool();
+            }
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selectedFieldId &&
+                !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) {
+                unmapField(selectedFieldId);
+            }
+        };
+
+        // Initialize
+        if (loadFromLocalStorage()) {
+            console.log('Loaded from autosave');
+        }
+        updateCategorySelects();
+        updateUI();
+    </script>
+</body>
+</html>
